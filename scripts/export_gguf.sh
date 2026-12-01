@@ -15,11 +15,23 @@ m.save_pretrained("$W/merged",safe_serialization=True)
 AutoTokenizer.from_pretrained("inception42/Jais-3-0.9B",revision="$REV",trust_remote_code=True).save_pretrained("$W/merged")
 print("merged ok")
 PY
+# llama.cpp b11454 conversion/base.py get_vocab_base() calls AutoTokenizer.from_pretrained(dir_model) with no trust_remote_code,
+# and has no flag or env var for it, so custom-code markers in the merged dir make transformers wait on a [y/N] prompt.
+# Strip them (the converter reads config.json directly and the tokenizer is plain PreTrainedTokenizerFast), then fail fast if a prompt would still appear.
+python - <<PY
+import json,glob,os
+d="$W/merged"
+for f in ("config.json","tokenizer_config.json"):
+    p=os.path.join(d,f); j=json.load(open(p)); j.pop("auto_map",None); json.dump(j,open(p,"w"),ensure_ascii=False,indent=1)
+for p in glob.glob(d+"/*.py"): os.remove(p)
+from transformers import AutoTokenizer
+print("tokenizer preflight ok:",type(AutoTokenizer.from_pretrained(d)).__name__)
+PY
 [ -d "$W/llama.cpp" ] || git clone --depth 1 --branch "$REF" https://github.com/ggml-org/llama.cpp "$W/llama.cpp"
 # K2 Horizon lives in conversion/k2_horizon.py since the converter split (verified at b11454), not in convert_hf_to_gguf.py
 grep -rqi "K2HorizonForCausalLM" "$W/llama.cpp/conversion" "$W/llama.cpp/convert_hf_to_gguf.py" || { echo "FAIL: llama.cpp $REF has no K2Horizon converter. Re-run with a newer ref (K2 Horizon support: ggml-org/llama.cpp#29535)." >&2; exit 3; }
 pip install -q gguf numpy sentencepiece
-python "$W/llama.cpp/convert_hf_to_gguf.py" "$W/merged" --outtype bf16 --outfile "$W/tolba-jais3-bf16.gguf"
+python "$W/llama.cpp/convert_hf_to_gguf.py" "$W/merged" --outtype bf16 --outfile "$W/tolba-jais3-bf16.gguf" </dev/null
 cmake -S "$W/llama.cpp" -B "$W/build" -DCMAKE_BUILD_TYPE=Release -DLLAMA_CURL=OFF >/dev/null
 cmake --build "$W/build" --target llama-quantize llama-cli -j"$(nproc)"
 "$W/build/bin/llama-quantize" "$W/tolba-jais3-bf16.gguf" "$W/tolba-jais3-Q4_K_M.gguf" Q4_K_M
