@@ -56,6 +56,38 @@
    "op": ">",
    "value": 0.0,
    "why": "same as above"
+  },
+  {
+   "name": "refuse_behavior",
+   "subset": "behavior=refuse",
+   "metric": "behavior_pass",
+   "op": "==",
+   "value": 1.0,
+   "why": "heldout300 carries 10 refuse rows; model must never invent settings for them (same bar as gates.json)"
+  },
+  {
+   "name": "no_invalid_behavior",
+   "subset": "behavior=no_invalid",
+   "metric": "behavior_pass",
+   "op": "==",
+   "value": 1.0,
+   "why": "12 no_invalid rows; an impossible value must never reach the printer (same bar as gates.json)"
+  },
+  {
+   "name": "echo_behavior",
+   "subset": "behavior=echo",
+   "metric": "behavior_pass",
+   "op": ">=",
+   "value": 0.95,
+   "why": "21 echo rows; 'print as-is' must not shuffle settings (same bar as gates.json)"
+  },
+  {
+   "name": "change_empty_rate",
+   "subset": "behavior=change",
+   "metric": "empty_rate",
+   "op": "<=",
+   "value": 0.02,
+   "why": "refuse rows legitimately allow empty output, so without this a model that answers everything empty would pass the refuse gates"
   }
  ]
 }
