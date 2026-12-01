@@ -1,0 +1,23 @@
+{
+ "prompt": "<|ifm|im_start|>system\nSet printer options. Reply with one JSON object.<|ifm|im_end|><|ifm|im_start|>user\ncurrent: paperSize=A4 colorMode=COLOR duplexMode=SIMPLEX quality=NORMAL paperSource=AUTO copies=1\nrequest: اطبعلي الملف ده على الوشين<|ifm|im_end|><|ifm|im_start|>assistant\n<ifm|think_faster>\n</ifm|think_faster>",
+ "answer": "{\"paperSize\":\"A4\",\"colorMode\":\"MONO\",\"duplexMode\":\"DUPLEX_LONG\",\"quality\":\"NORMAL\",\"paperSource\":\"AUTO\",\"copies\":2}<|ifm|im_end|>",
+ "text": "اطبعلي الملف ده على الوشين",
+ "current": {
+  "paperSize": "A4",
+  "colorMode": "COLOR",
+  "duplexMode": "SIMPLEX",
+  "quality": "NORMAL",
+  "paperSource": "AUTO",
+  "copies": 1
+ },
+ "gold": {
+  "paperSize": "A4",
+  "colorMode": "MONO",
+  "duplexMode": "DUPLEX_LONG",
+  "quality": "NORMAL",
+  "paperSource": "AUTO",
+  "copies": 2
+ },
+ "norm_in": "اطبعلي  الملف ده\nعلى الوشين",
+ "norm_out": "<|ifm|im_start|>system\nSet printer options. Reply with one JSON object.<|ifm|im_end|><|ifm|im_start|>user\ncurrent: paperSize=A4 colorMode=COLOR duplexMode=SIMPLEX quality=NORMAL paperSource=AUTO copies=1\nrequest: اطبعلي الملف ده على الوشين<|ifm|im_end|><|ifm|im_start|>assistant\n<ifm|think_faster>\n</ifm|think_faster>"
+}

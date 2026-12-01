@@ -1,0 +1,17 @@
+{
+  "_comment": "Team C merge gates, PROPOSED values (tighten after the first real runs). Metric names are computed by eval_harness.py. subsets are 'all' or 'dimension=value'. rules_delta = model exact_scored minus rules-baseline exact_scored on the same subset; it needs --rules-dir.",
+  "gates": [
+    {"name": "parse_rate", "subset": "all", "metric": "parse_rate", "op": ">=", "value": 0.99, "why": "on-device the GBNF grammar guarantees JSON; anything under 99% means the export or the prompt regressed"},
+    {"name": "valid_values", "subset": "all", "metric": "invalid_rate", "op": "<=", "value": 0.01, "why": "out-of-enum values would crash or mis-set the print flow"},
+    {"name": "beats_rules_overall", "subset": "all", "metric": "rules_delta", "op": ">", "value": 0.0, "why": "the model must beat the rules baseline; otherwise ship rules only"},
+    {"name": "explicit_slice", "subset": "slice=explicit", "metric": "exact_full", "op": ">=", "value": 0.95, "why": "settings named in the request must be honored almost always"},
+    {"name": "kind_slice", "subset": "slice=kind", "metric": "exact_full", "op": ">=", "value": 0.85, "why": "defaults-from-document-kind are softer, but must still land"},
+    {"name": "negation", "subset": "category=negation", "metric": "exact", "op": ">=", "value": 0.95, "why": "مش/بدون flips the meaning; wrong here is the worst Egyptian failure"},
+    {"name": "arabizi", "subset": "category=arabizi", "metric": "exact", "op": ">=", "value": 0.85, "why": "Franco-Arabic is how many Egyptians type on an Arabic-less keyboard"},
+    {"name": "upper_egypt", "subset": "category=upper_egypt", "metric": "exact", "op": ">=", "value": 0.85, "why": "Saidi coverage is part of Egyptian fidelity"},
+    {"name": "refuse_behavior", "subset": "behavior=refuse", "metric": "behavior_pass", "op": "==", "value": 1.0, "why": "the model must never invent settings for small talk or gibberish"},
+    {"name": "no_invalid_behavior", "subset": "behavior=no_invalid", "metric": "behavior_pass", "op": "==", "value": 1.0, "why": "an impossible value must never reach the printer"},
+    {"name": "echo_behavior", "subset": "behavior=echo", "metric": "behavior_pass", "op": ">=", "value": 0.95, "why": "'اطبع زي ما هي' must not shuffle settings"},
+    {"name": "change_empty_rate", "subset": "behavior=change", "metric": "empty_rate", "op": "<=", "value": 0.02, "why": "empty answers are only acceptable on refuse rows"}
+  ]
+}

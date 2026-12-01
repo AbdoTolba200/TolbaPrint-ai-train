@@ -1,0 +1,61 @@
+{
+ "_comment": "Proposed gates for data/v4/heldout300.jsonl (v6, NOT agreed with team C; thresholds are proposals). Dialect rates use exact_change = exact over change rows only (group n includes 5-6 echo/refuse/no_invalid rows per dialect). 64 change rows per dialect, so one row = 1.6 points.",
+ "gates": [
+  {
+   "name": "parse_rate",
+   "subset": "all",
+   "metric": "parse_rate",
+   "op": ">=",
+   "value": 0.99,
+   "why": "same as gates.json"
+  },
+  {
+   "name": "valid_values",
+   "subset": "all",
+   "metric": "invalid_rate",
+   "op": "<=",
+   "value": 0.01,
+   "why": "same as gates.json"
+  },
+  {
+   "name": "beats_rules_overall",
+   "subset": "all",
+   "metric": "rules_delta",
+   "op": ">",
+   "value": 0.0,
+   "why": "model must beat the rules baseline on the held-out 300"
+  },
+  {
+   "name": "dialect_alex",
+   "subset": "dialect=alex",
+   "metric": "exact_change",
+   "op": ">=",
+   "value": 0.85,
+   "why": "Alexandrian is half of the extra dialect coverage; same bar as upper_egypt in gates.json"
+  },
+  {
+   "name": "dialect_saidi",
+   "subset": "dialect=saidi",
+   "metric": "exact_change",
+   "op": ">=",
+   "value": 0.85,
+   "why": "Saidi coverage is part of Egyptian fidelity; same bar as upper_egypt in gates.json"
+  },
+  {
+   "name": "beats_rules_alex",
+   "subset": "dialect=alex",
+   "metric": "rules_delta",
+   "op": ">",
+   "value": 0.0,
+   "why": "rules are weakest on dialect phrasing, the model has to win there"
+  },
+  {
+   "name": "beats_rules_saidi",
+   "subset": "dialect=saidi",
+   "metric": "rules_delta",
+   "op": ">",
+   "value": 0.0,
+   "why": "same as above"
+  }
+ ]
+}

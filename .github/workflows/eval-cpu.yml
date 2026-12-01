@@ -1,0 +1,64 @@
+# Gate evaluation on free CPU: generate predictions, then score with team C's harness (eval/gates.json on the gate pack + refusal rows,
+# eval/gates_dialect.json on data/v4/heldout300, both fail closed; dev scored informationally).
+# variant base = base model (reference run, also proves the harness+generation path). variant lora = adapter from a finetune-cpu-chain run.
+name: eval-cpu
+on:
+  workflow_dispatch:
+    inputs:
+      variant: {description: "base or lora", default: "base"}
+      chain_run_id: {description: "finetune-cpu-chain run id holding the lora-final artifact (variant lora only)", default: ""}
+      limit: {description: "rows per file (0 = all; use ~20 for a smoke)", default: "20"}
+      dev_limit: {description: "rows of data/v4/dev.jsonl to score for early stopping (stratify-free first N; informational, no gates)", default: "100"}
+      train_file: {description: "training file the gate sets must not overlap", default: "data/v4/train.jsonl"}
+permissions:
+  contents: read
+  actions: read    # only to download the lora-final artifact of another run in this repo
+jobs:
+  eval:
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.11"}
+      - uses: actions/download-artifact@v4
+        if: inputs.variant == 'lora'
+        with: {name: lora-final, path: out/lora, run-id: "${{ inputs.chain_run_id }}", github-token: "${{ github.token }}"}
+      - run: pip install torch==2.14.1 --index-url https://download.pytorch.org/whl/cpu && pip install -r requirements.txt
+      - name: Prompt contract and CPU info
+        run: |
+          python scripts/test_prompt_contract.py
+          lscpu | grep -E "Model name|^CPU\(s\)" | cut -c1-200
+      - name: Leak check (gate sets and held-out set vs train, 0 overlaps required)
+        run: |
+          python eval/check_leak.py ${{ inputs.train_file }} data/v4/heldout300.jsonl --rules-dir eval/vendor
+          python eval/check_leak.py data/v4/heldout300.jsonl eval/data/gate_pack.jsonl --rules-dir eval/vendor
+          python eval/check_leak.py ${{ inputs.train_file }} eval/data/gate_pack.jsonl --rules-dir eval/vendor
+          python eval/check_leak.py ${{ inputs.train_file }} eval/data/refusal_empty.jsonl --rules-dir eval/vendor
+          cat eval/data/gate_pack.jsonl eval/data/refusal_empty.jsonl > out_gate_all.jsonl
+      - name: Generate predictions
+        run: |
+          mkdir -p out
+          L=""; if [ "${{ inputs.variant }}" = "lora" ]; then L="--lora out/lora"; fi
+          python scripts/gen_preds.py --eval out_gate_all.jsonl --out out/preds_gate.jsonl --limit ${{ inputs.limit }} $L
+          python scripts/gen_preds.py --eval data/v4/heldout300.jsonl --out out/preds_h300.jsonl --limit ${{ inputs.limit }} $L
+          DL=${{ inputs.dev_limit }}; if [ "${{ inputs.limit }}" != "0" ] && [ "${{ inputs.limit }}" -lt "$DL" ]; then DL=${{ inputs.limit }}; fi
+          python scripts/gen_preds.py --eval data/v4/dev.jsonl --out out/preds_dev.jsonl --limit $DL $L
+          if [ -f data/tolbaprint_eval120.jsonl ]; then python scripts/gen_preds.py --eval data/tolbaprint_eval120.jsonl --format eval120 --out out/preds_e120.jsonl --limit ${{ inputs.limit }} $L; else echo "eval120 file absent: skipped (optional)"; fi
+      - name: Score (all 12 gates; exit code != 0 means do not merge)
+        run: |
+          set +e
+          python eval/eval_harness.py --eval out_gate_all.jsonl --pred out/preds_gate.jsonl --gates eval/gates.json --rules-dir eval/vendor --limit ${{ inputs.limit }} --out out/report_gate.json; G=$?
+          # held-out 300 (team A, phrases no training row contains): dialect gates in eval/gates_dialect.json (PROPOSED thresholds, not agreed with team C)
+          python eval/eval_harness.py --eval data/v4/heldout300.jsonl --pred out/preds_h300.jsonl --gates eval/gates_dialect.json --rules-dir eval/vendor --limit ${{ inputs.limit }} --out out/report_h300.json; H=$?
+          # dev (in-distribution, disjoint from train): informational, for early stopping between links/stages
+          DL=${{ inputs.dev_limit }}; if [ "${{ inputs.limit }}" != "0" ] && [ "${{ inputs.limit }}" -lt "$DL" ]; then DL=${{ inputs.limit }}; fi
+          python eval/eval_harness.py --eval data/v4/dev.jsonl --pred out/preds_dev.jsonl --rules-dir eval/vendor --limit $DL --out out/report_dev.json
+          if [ -f data/tolbaprint_eval120.jsonl ]; then python eval/eval_harness.py --eval data/tolbaprint_eval120.jsonl --format eval120 --pred out/preds_e120.jsonl --rules-dir eval/vendor --limit ${{ inputs.limit }} --out out/report_e120.json; fi
+          echo "gate-pack exit code $G, heldout300 dialect-gate exit code $H"
+          # A smoke (limit>0) only proves the path; it can never count as a merge decision.
+          if [ "${{ inputs.limit }}" != "0" ]; then echo "SMOKE ONLY: not a merge decision"; exit 0; fi
+          if [ "$G" != "0" ] || [ "$H" != "0" ]; then exit 1; fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: "eval-${{ inputs.variant }}", path: "out/*.json*"}

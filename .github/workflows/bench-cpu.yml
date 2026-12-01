@@ -1,0 +1,20 @@
+# Manual smoke: lscpu + fp32 vs bf16 LoRA step time on the real v4 rows (bs 2, 1 warm-up + 3 timed steps each).
+name: bench-cpu
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  bench:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.11"}
+      - run: pip install torch==2.14.1 --index-url https://download.pytorch.org/whl/cpu && pip install -r requirements.txt
+      - name: Prompt contract
+        run: python scripts/test_prompt_contract.py
+      - name: Bench (prints lscpu flags, per-step times, RESULT and VERDICT lines)
+        run: python scripts/bench_dtype.py --data data/v4/train.jsonl --steps 3 | tee bench.txt
+      - uses: actions/upload-artifact@v4
+        with: {name: bench, path: bench.txt}

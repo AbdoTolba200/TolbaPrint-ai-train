@@ -1,0 +1,8 @@
+# transformers 5.20.2: the pinned model commit imports 5.x-only symbols (verified on a tiny random model). torch/peft/accelerate are the versions that test used.
+# torch CPU wheel: pip install torch==2.14.1 --index-url https://download.pytorch.org/whl/cpu
+transformers==5.20.2
+peft==0.21.3
+accelerate==1.15.0
+sentencepiece
+safetensors
+gguf

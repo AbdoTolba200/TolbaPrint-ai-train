@@ -1,0 +1,76 @@
+# Chained resumable CPU training. Manual run only.
+# First run: n=4000 (stratified over all 20 categories), then evaluate with eval-cpu.yml.
+# Only if that is not enough: stage 2 with skip=4000, n=4000, init_run_id=<first run id>.
+# Each link trains up to budget_min minutes, saves a checkpoint artifact and exits 0; the next link resumes.
+# Links run one at a time (max-parallel 1). A link whose checkpoint says done=true skips all work.
+# Job hard limit is 6 h, so budget_min must stay well below 360 (setup + upload take time).
+name: finetune-cpu-chain
+on:
+  workflow_dispatch:
+    inputs:
+      n: {description: "training rows from the stratified order (all 20 categories in proportion). 4000 = first run", default: "4000"}
+      skip: {description: "rows of the stratified order to skip first (stage 2: 4000)", default: "0"}
+      init_run_id: {description: "stage 2 only: run id of a finished chain run whose lora-final adapter is the start point (empty = fresh LoRA)", default: ""}
+      epochs: {description: "epochs", default: "1"}
+      bs: {description: "micro batch", default: "2"}
+      accum: {description: "grad accumulation (effective batch = bs*accum)", default: "8"}
+      budget_min: {description: "minutes of training per link", default: "320"}
+      resume_selftest: {description: "run a 4-step stop/resume self-test first (true/false)", default: "true"}
+permissions:
+  contents: read   # runs remote model code (pinned commit): read-only token, no secrets
+  actions: read    # only to download the lora-final artifact of a previous run in this repo (stage 2)
+jobs:
+  train:
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    strategy:
+      max-parallel: 1
+      fail-fast: false
+      matrix:
+        link: [1, 2, 3, 4, 5]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.11"}
+      - uses: actions/download-artifact@v4
+        if: matrix.link != 1
+        continue-on-error: true
+        with: {name: ckpt, path: out/ckpt}
+      - uses: actions/download-artifact@v4
+        if: inputs.init_run_id != ''
+        with: {name: lora-final, path: out/init, run-id: "${{ inputs.init_run_id }}", github-token: "${{ github.token }}"}
+      - name: CPU info and prompt contract
+        run: |
+          lscpu | grep -E "Model name|^CPU\(s\)|Flags" | cut -c1-300
+          python scripts/test_prompt_contract.py
+      - name: Check whether training is already done
+        id: st
+        run: |
+          if [ -f out/ckpt/state.json ] && python -c "import json,sys;sys.exit(0 if json.load(open('out/ckpt/state.json'))['done'] else 1)"; then echo "done=true" >> "$GITHUB_OUTPUT"; else echo "done=false" >> "$GITHUB_OUTPUT"; fi
+      - if: steps.st.outputs.done == 'false'
+        run: pip install torch==2.14.1 --index-url https://download.pytorch.org/whl/cpu && pip install -r requirements.txt
+      - name: Leak check (data/v4/train.jsonl vs every gate, held-out and dev file; fails closed)
+        if: steps.st.outputs.done == 'false'
+        run: |
+          for f in eval/data/gate_pack.jsonl eval/data/refusal_empty.jsonl data/v4/heldout300.jsonl data/v4/dev.jsonl data/eg_heldout_synth.jsonl; do
+            python eval/check_leak.py data/v4/train.jsonl $f --rules-dir eval/vendor || exit 1
+          done
+      - name: Stop/resume self-test (link 1 only)
+        if: steps.st.outputs.done == 'false' && matrix.link == 1 && inputs.resume_selftest == 'true'
+        run: |
+          python scripts/train_lora.py --data data/v4/train.jsonl --out out/rt --ckpt out/rt_ckpt --n 16 --bs 1 --accum 2 --max-steps 4 --time-budget-min 0.01
+          grep -q '"done": false' out/rt_ckpt/state.json
+          python scripts/train_lora.py --data data/v4/train.jsonl --out out/rt --ckpt out/rt_ckpt --n 16 --bs 1 --accum 2 --max-steps 4
+          grep -q '"done": true' out/rt_ckpt/state.json
+          rm -rf out/rt out/rt_ckpt
+      - name: Train (resumes if a checkpoint exists)
+        if: steps.st.outputs.done == 'false'
+        run: |
+          INIT=""; if [ -n "${{ inputs.init_run_id }}" ]; then INIT="--init-lora out/init"; fi
+          python scripts/train_lora.py --data data/v4/train.jsonl --out out/lora --ckpt out/ckpt --stratify category --skip ${{ inputs.skip }} $INIT --n ${{ inputs.n }} --epochs ${{ inputs.epochs }} --bs ${{ inputs.bs }} --accum ${{ inputs.accum }} --time-budget-min ${{ inputs.budget_min }} --save-every 20
+      - uses: actions/upload-artifact@v4
+        if: always() && steps.st.outputs.done == 'false'
+        with: {name: ckpt, path: out/ckpt, overwrite: true, if-no-files-found: ignore}
+      - uses: actions/upload-artifact@v4
+        if: steps.st.outputs.done == 'false' && hashFiles('out/lora/adapter_model.safetensors') != ''
+        with: {name: lora-final, path: out/lora, overwrite: true}

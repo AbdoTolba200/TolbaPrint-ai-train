@@ -1,0 +1,197 @@
+{
+ "train": {
+  "rows": 7999,
+  "unique": 7261,
+  "dialect": {
+   "alex": [
+    2254,
+    28.2
+   ],
+   "cairo": [
+    2177,
+    27.2
+   ],
+   "saidi": [
+    2093,
+    26.2
+   ],
+   "arabizi": [
+    555,
+    6.9
+   ],
+   "msa": [
+    550,
+    6.9
+   ],
+   "en": [
+    370,
+    4.6
+   ]
+  },
+  "behavior": {
+   "change": 7215,
+   "no_invalid": 247,
+   "echo": 369,
+   "refuse": 168
+  },
+  "slice": {
+   "explicit": 6723,
+   "none": 537,
+   "kind": 739
+  },
+  "category": {
+   "en": 370,
+   "alex": 555,
+   "no_invalid": 247,
+   "typos": 555,
+   "negation": 309,
+   "code_mix": 493,
+   "echo": 369,
+   "correction": 309,
+   "arabizi": 555,
+   "blunt": 247,
+   "duplex_edge": 370,
+   "implied_kind": 739,
+   "telegraphic": 370,
+   "upper_egypt": 555,
+   "msa": 370,
+   "cairo_base": 739,
+   "refuse": 168,
+   "digits": 309,
+   "polite": 247,
+   "tashkeel": 123
+  },
+  "noop": 0,
+  "mean_chars": 42.2
+ },
+ "dev": {
+  "rows": 460,
+  "unique": 440,
+  "dialect": {
+   "cairo": [
+    150,
+    32.6
+   ],
+   "alex": [
+    90,
+    19.6
+   ],
+   "saidi": [
+    90,
+    19.6
+   ],
+   "msa": [
+    50,
+    10.9
+   ],
+   "arabizi": [
+    45,
+    9.8
+   ],
+   "en": [
+    35,
+    7.6
+   ]
+  },
+  "behavior": {
+   "change": 411,
+   "echo": 27,
+   "no_invalid": 20,
+   "refuse": 2
+  },
+  "slice": {
+   "explicit": 364,
+   "none": 29,
+   "kind": 67
+  },
+  "category": {
+   "alex": 9,
+   "polite": 24,
+   "blunt": 23,
+   "echo": 27,
+   "negation": 27,
+   "cairo_base": 20,
+   "code_mix": 38,
+   "duplex_edge": 33,
+   "implied_kind": 67,
+   "digits": 31,
+   "telegraphic": 37,
+   "typos": 45,
+   "tashkeel": 8,
+   "arabizi": 6,
+   "correction": 27,
+   "no_invalid": 20,
+   "refuse": 2,
+   "msa": 4,
+   "upper_egypt": 9,
+   "en": 3
+  },
+  "noop": 0,
+  "mean_chars": 41.4
+ },
+ "heldout300": {
+  "rows": 300,
+  "unique": 283,
+  "dialect": {
+   "cairo": [
+    90,
+    30.0
+   ],
+   "saidi": [
+    75,
+    25.0
+   ],
+   "alex": [
+    75,
+    25.0
+   ],
+   "msa": [
+    30,
+    10.0
+   ],
+   "arabizi": [
+    18,
+    6.0
+   ],
+   "en": [
+    12,
+    4.0
+   ]
+  },
+  "behavior": {
+   "change": 257,
+   "echo": 21,
+   "no_invalid": 12,
+   "refuse": 10
+  },
+  "slice": {
+   "explicit": 228,
+   "none": 31,
+   "kind": 41
+  },
+  "category": {
+   "telegraphic": 22,
+   "echo": 21,
+   "polite": 16,
+   "cairo_base": 11,
+   "implied_kind": 41,
+   "no_invalid": 12,
+   "msa": 2,
+   "code_mix": 25,
+   "upper_egypt": 8,
+   "negation": 17,
+   "blunt": 13,
+   "tashkeel": 7,
+   "typos": 28,
+   "digits": 18,
+   "refuse": 10,
+   "arabizi": 2,
+   "duplex_edge": 21,
+   "alex": 8,
+   "correction": 17,
+   "en": 1
+  },
+  "noop": 0,
+  "mean_chars": 37.5
+ }
+}
