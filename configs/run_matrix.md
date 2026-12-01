@@ -20,3 +20,6 @@ All C1+ configs train on data/v6 (caps line, TOLBA_CAPS=1, workflow input caps=1
 | F2 | 3 | same as F1 | | | | | | | 1 | second seed |
 
 Step time is not measured for the shorter formats. Tokens per row measured with the real tokenizer on 400 v4 train rows: v2 119.7 (prompt 76.8 + answer 42.9), compact 80.2 (61.6 + 18.6), 33% fewer. Step time scales roughly with tokens only if the CPU is compute-bound: unmeasured. The live chain is about 60 s/step (provisional).
+
+Data v7 (= v6 + 800 Gulf + 300 Delta rows, scripts/build_v7.py, data/v7/train.jsonl, 9099 rows) is an optional addition for the slot C0 leaves. Own held-out: data/v7/heldout_gulf_delta.jsonl (120). The user's starter lexicon has Gulf forms but no Delta/Alexandria/Saidi forms; Delta rows are generic colloquial, low confidence.
+Sealed gate (his 80 requests): not in the public repo. Run outside CI with scripts/run_sealed_local.sh on the adapter artifact; the report says "ran locally". Headline = strict tier (20 items).

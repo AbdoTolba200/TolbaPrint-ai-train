@@ -1,0 +1,19 @@
+{
+ "train": 9099,
+ "added": 1100,
+ "added_by_dialect": {
+  "gulf": 800,
+  "delta": 300
+ },
+ "gulf_places": {
+  "كويت": 136,
+  "سعودية": 115,
+  "بحرين": 143,
+  "قطر": 144,
+  "عمان": 129,
+  "إمارات": 133
+ },
+ "added_with_caps_restriction": 249,
+ "heldout_gulf_delta": 120,
+ "banned_files_extra": 1
+}

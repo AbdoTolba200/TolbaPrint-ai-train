@@ -39,6 +39,8 @@ jobs:
           python scripts/test_compact_format.py
           python scripts/test_caps.py
           lscpu | grep -E "Model name|^CPU\(s\)" | cut -c1-200
+      - name: Assemble data/v7/train.jsonl if only the delta patch is present
+        run: if [ "${{ inputs.train_file }}" = "data/v7/train.jsonl" ]; then bash scripts/assemble_v7.sh; fi
       - name: Leak check (gate sets and held-out set vs train, 0 overlaps required)
         run: |
           python eval/check_leak.py ${{ inputs.train_file }} data/v4/heldout300.jsonl --rules-dir eval/vendor
@@ -47,6 +49,7 @@ jobs:
           python eval/check_leak.py ${{ inputs.train_file }} eval/data/refusal_empty.jsonl --rules-dir eval/vendor
           python eval/check_leak.py ${{ inputs.train_file }} data/v5/heldout_me120.jsonl --rules-dir eval/vendor
           python eval/check_leak.py ${{ inputs.train_file }} data/v6/heldout_caps.jsonl --rules-dir eval/vendor
+          if [ -f data/v7/heldout_gulf_delta.jsonl ]; then python eval/check_leak.py ${{ inputs.train_file }} data/v7/heldout_gulf_delta.jsonl --rules-dir eval/vendor; fi
           cat eval/data/gate_pack.jsonl eval/data/refusal_empty.jsonl > out_gate_all.jsonl
       - name: Generate predictions
         run: |
@@ -57,6 +60,7 @@ jobs:
           python scripts/gen_preds.py --eval data/v4/heldout300.jsonl --out out/preds_h300.jsonl --limit ${{ inputs.limit }} $L
           python scripts/gen_preds.py --eval data/v6/heldout_caps.jsonl --out out/preds_caps.jsonl --limit ${{ inputs.limit }} $L
           if [ -f data/sealed/user80_eval.jsonl ]; then python scripts/gen_preds.py --eval data/sealed/user80_eval.jsonl --out out/preds_sealed.jsonl --limit ${{ inputs.limit }} $L; else echo "SEALED GATE DID NOT RUN: data/sealed/user80_eval.jsonl is absent (the user's 80 requests are not in this checkout)"; fi
+          if [ -f data/v7/heldout_gulf_delta.jsonl ]; then python scripts/gen_preds.py --eval data/v7/heldout_gulf_delta.jsonl --out out/preds_gd.jsonl --limit ${{ inputs.limit }} $L; fi
           python scripts/gen_preds.py --eval data/v5/heldout_me120.jsonl --out out/preds_me120.jsonl --limit ${{ inputs.limit }} $L
           fi
           DL=${{ inputs.dev_limit }}; if [ "${{ inputs.limit }}" != "0" ] && [ "${{ inputs.limit }}" -lt "$DL" ]; then DL=${{ inputs.limit }}; fi
@@ -73,7 +77,8 @@ jobs:
           fi
           C=0
           if [ "${{ inputs.dev_only }}" != "true" ]; then python eval/caps_gate.py --eval data/v6/heldout_caps.jsonl --pred out/preds_caps.jsonl --limit ${{ inputs.limit }} --out out/report_caps.json; C=$?; fi
-          if [ -f data/sealed/user80_eval.jsonl ] && [ -f out/preds_sealed.jsonl ]; then python eval/sealed_gate.py --eval data/sealed/user80_eval.jsonl --pred out/preds_sealed.jsonl --out out/report_sealed.json; fi
+          if [ -f data/sealed/user80_eval.jsonl ] && [ -f out/preds_sealed.jsonl ]; then python eval/sealed_gate.py --eval data/sealed/user80_eval.jsonl --pred out/preds_sealed.jsonl --out out/report_sealed.json --where ci --label "${{ inputs.label }}"; fi
+          if [ "${{ inputs.dev_only }}" != "true" ] && [ -f out/preds_gd.jsonl ]; then python eval/eval_harness.py --eval data/v7/heldout_gulf_delta.jsonl --pred out/preds_gd.jsonl --rules-dir eval/vendor --limit ${{ inputs.limit }} --out out/report_gulf_delta.json; python eval/caps_gate.py --eval data/v7/heldout_gulf_delta.jsonl --pred out/preds_gd.jsonl --limit ${{ inputs.limit }} --out out/report_gulf_delta_caps.json || C=1; fi
           if [ "${{ inputs.dev_only }}" != "true" ]; then python eval/eval_harness.py --eval data/v5/heldout_me120.jsonl --pred out/preds_me120.jsonl --rules-dir eval/vendor --limit ${{ inputs.limit }} --out out/report_me120.json; fi
           # dev (in-distribution, disjoint from train): informational, for early stopping between links/stages
           DL=${{ inputs.dev_limit }}; if [ "${{ inputs.limit }}" != "0" ] && [ "${{ inputs.limit }}" -lt "$DL" ]; then DL=${{ inputs.limit }}; fi
