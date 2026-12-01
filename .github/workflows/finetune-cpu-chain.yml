@@ -63,14 +63,31 @@ jobs:
           python scripts/train_lora.py --data data/v4/train.jsonl --out out/rt --ckpt out/rt_ckpt --n 16 --bs 1 --accum 2 --max-steps 4
           grep -q '"done": true' out/rt_ckpt/state.json
           rm -rf out/rt out/rt_ckpt
-      - name: Train (resumes if a checkpoint exists)
+      - name: Train (resumes if a checkpoint exists; checkpoint every 5 steps = 1 stage; adapter snapshot every 10 stages)
         if: steps.st.outputs.done == 'false'
         run: |
           INIT=""; if [ -n "${{ inputs.init_run_id }}" ]; then INIT="--init-lora out/init"; fi
-          python scripts/train_lora.py --data data/v4/train.jsonl --out out/lora --ckpt out/ckpt --stratify category --skip ${{ inputs.skip }} $INIT --n ${{ inputs.n }} --epochs ${{ inputs.epochs }} --bs ${{ inputs.bs }} --accum ${{ inputs.accum }} --time-budget-min ${{ inputs.budget_min }} --save-every 20
+          mkdir -p out/snap
+          python scripts/train_lora.py --data data/v4/train.jsonl --out out/lora --ckpt out/ckpt --stratify category --skip ${{ inputs.skip }} $INIT --n ${{ inputs.n }} --epochs ${{ inputs.epochs }} --bs ${{ inputs.bs }} --accum ${{ inputs.accum }} --time-budget-min ${{ inputs.budget_min }} --save-every 5 &
+          PID=$!
+          # Snapshot watcher (workflow only, no training-code change): train_lora writes state.json AFTER the adapter and optimizer files of a checkpoint,
+          # so when state.json shows step S the adapter on disk is the step-S adapter. Copy it whenever S is a multiple of 50 steps (= 10 stages of 5 steps).
+          LAST=-1
+          while kill -0 $PID 2>/dev/null; do
+            S=$(python -c "import json;print(json.load(open('out/ckpt/state.json'))['step'])" 2>/dev/null || echo -1)
+            if [ "$S" -gt 0 ] && [ $((S % 50)) -eq 0 ] && [ "$S" != "$LAST" ]; then
+              mkdir -p out/snap/stage_$((S / 5)) && cp out/ckpt/adapter_model.safetensors out/ckpt/adapter_config.json out/snap/stage_$((S / 5))/ && echo "snapshot: stage $((S / 5)) (step $S)"
+              LAST=$S
+            fi
+            sleep 10
+          done
+          wait $PID
       - uses: actions/upload-artifact@v4
         if: always() && steps.st.outputs.done == 'false'
         with: {name: ckpt, path: out/ckpt, overwrite: true, if-no-files-found: ignore}
       - uses: actions/upload-artifact@v4
         if: steps.st.outputs.done == 'false' && hashFiles('out/lora/adapter_model.safetensors') != ''
         with: {name: lora-final, path: out/lora, overwrite: true}
+      - uses: actions/upload-artifact@v4
+        if: always() && steps.st.outputs.done == 'false'
+        with: {name: "snapshots-link${{ matrix.link }}", path: out/snap, overwrite: true, if-no-files-found: ignore}

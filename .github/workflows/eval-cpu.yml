@@ -7,6 +7,9 @@ on:
     inputs:
       variant: {description: "base or lora", default: "base"}
       chain_run_id: {description: "finetune-cpu-chain run id holding the lora-final artifact (variant lora only)", default: ""}
+      adapter_artifact: {description: "artifact to take the adapter from (variant lora): lora-final, or snapshots-link1 for a stage snapshot", default: "lora-final"}
+      adapter_subdir: {description: "folder inside the artifact, e.g. stage_20 for a snapshot (empty for lora-final)", default: ""}
+      dev_only: {description: "true = only generate and score data/v4/dev.jsonl (fast stage check, no gate decision)", default: "false"}
       limit: {description: "rows per file (0 = all; use ~20 for a smoke)", default: "20"}
       dev_limit: {description: "rows of data/v4/dev.jsonl to score for early stopping (stratify-free first N; informational, no gates)", default: "100"}
       train_file: {description: "training file the gate sets must not overlap", default: "data/v4/train.jsonl"}
@@ -23,7 +26,7 @@ jobs:
         with: {python-version: "3.11"}
       - uses: actions/download-artifact@v4
         if: inputs.variant == 'lora'
-        with: {name: lora-final, path: out/lora, run-id: "${{ inputs.chain_run_id }}", github-token: "${{ github.token }}"}
+        with: {name: "${{ inputs.adapter_artifact }}", path: out/lora, run-id: "${{ inputs.chain_run_id }}", github-token: "${{ github.token }}"}
       - run: pip install torch==2.14.1 --index-url https://download.pytorch.org/whl/cpu && pip install -r requirements.txt
       - name: Prompt contract and CPU info
         run: |
@@ -39,24 +42,30 @@ jobs:
       - name: Generate predictions
         run: |
           mkdir -p out
-          L=""; if [ "${{ inputs.variant }}" = "lora" ]; then L="--lora out/lora"; fi
+          L=""; if [ "${{ inputs.variant }}" = "lora" ]; then L="--lora out/lora/${{ inputs.adapter_subdir }}"; fi
+          if [ "${{ inputs.dev_only }}" != "true" ]; then
           python scripts/gen_preds.py --eval out_gate_all.jsonl --out out/preds_gate.jsonl --limit ${{ inputs.limit }} $L
           python scripts/gen_preds.py --eval data/v4/heldout300.jsonl --out out/preds_h300.jsonl --limit ${{ inputs.limit }} $L
+          fi
           DL=${{ inputs.dev_limit }}; if [ "${{ inputs.limit }}" != "0" ] && [ "${{ inputs.limit }}" -lt "$DL" ]; then DL=${{ inputs.limit }}; fi
           python scripts/gen_preds.py --eval data/v4/dev.jsonl --out out/preds_dev.jsonl --limit $DL $L
-          if [ -f data/tolbaprint_eval120.jsonl ]; then python scripts/gen_preds.py --eval data/tolbaprint_eval120.jsonl --format eval120 --out out/preds_e120.jsonl --limit ${{ inputs.limit }} $L; else echo "eval120 file absent: skipped (optional)"; fi
+          if [ "${{ inputs.dev_only }}" != "true" ] && [ -f data/tolbaprint_eval120.jsonl ]; then python scripts/gen_preds.py --eval data/tolbaprint_eval120.jsonl --format eval120 --out out/preds_e120.jsonl --limit ${{ inputs.limit }} $L; else echo "eval120 file absent: skipped (optional)"; fi
       - name: Score (all 12 gates; exit code != 0 means do not merge)
         run: |
           set +e
+          G=0; H=0
+          if [ "${{ inputs.dev_only }}" != "true" ]; then
           python eval/eval_harness.py --eval out_gate_all.jsonl --pred out/preds_gate.jsonl --gates eval/gates.json --rules-dir eval/vendor --limit ${{ inputs.limit }} --out out/report_gate.json; G=$?
           # held-out 300 (team A, phrases no training row contains): dialect gates in eval/gates_dialect.json (PROPOSED thresholds, not agreed with team C)
           python eval/eval_harness.py --eval data/v4/heldout300.jsonl --pred out/preds_h300.jsonl --gates eval/gates_dialect.json --rules-dir eval/vendor --limit ${{ inputs.limit }} --out out/report_h300.json; H=$?
+          fi
           # dev (in-distribution, disjoint from train): informational, for early stopping between links/stages
           DL=${{ inputs.dev_limit }}; if [ "${{ inputs.limit }}" != "0" ] && [ "${{ inputs.limit }}" -lt "$DL" ]; then DL=${{ inputs.limit }}; fi
           python eval/eval_harness.py --eval data/v4/dev.jsonl --pred out/preds_dev.jsonl --rules-dir eval/vendor --limit $DL --out out/report_dev.json
-          if [ -f data/tolbaprint_eval120.jsonl ]; then python eval/eval_harness.py --eval data/tolbaprint_eval120.jsonl --format eval120 --pred out/preds_e120.jsonl --rules-dir eval/vendor --limit ${{ inputs.limit }} --out out/report_e120.json; fi
+          if [ "${{ inputs.dev_only }}" != "true" ] && [ -f data/tolbaprint_eval120.jsonl ]; then python eval/eval_harness.py --eval data/tolbaprint_eval120.jsonl --format eval120 --pred out/preds_e120.jsonl --rules-dir eval/vendor --limit ${{ inputs.limit }} --out out/report_e120.json; fi
           echo "gate-pack exit code $G, heldout300 dialect-gate exit code $H"
           # A smoke (limit>0) only proves the path; it can never count as a merge decision.
+          if [ "${{ inputs.dev_only }}" = "true" ]; then echo "DEV ONLY: stage check, not a merge decision"; exit 0; fi
           if [ "${{ inputs.limit }}" != "0" ]; then echo "SMOKE ONLY: not a merge decision"; exit 0; fi
           if [ "$G" != "0" ] || [ "$H" != "0" ]; then exit 1; fi
       - uses: actions/upload-artifact@v4
