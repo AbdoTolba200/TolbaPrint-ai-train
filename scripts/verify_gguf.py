@@ -9,10 +9,22 @@ E_={"paperSize":["A4","A5","LETTER","LEGAL"],"colorMode":["COLOR","MONO","AUTO"]
 alt=lambda v:" | ".join('"\\"%s\\""'%x for x in v)
 G='root ::= "{" '+' "," '.join(f'"\\"{k}\\":" ({alt(E_[k])})' for k in KEYS[:-1])+' ",\\"copies\\":" num "}"\nnum ::= [1-9] [0-9]?\n'
 open("/tmp/settings.gbnf","w").write(G)
+def parse(stdout,pr):
+    """llama-completion prints the echoed prompt (no newline), the generated JSON, then ' [end of text]' on one line."""
+    t=stdout[len(pr):] if stdout.startswith(pr) else stdout
+    t=t.replace("[end of text]","").strip()
+    i=t.find("{")
+    if i<0: return None
+    k=t.rfind('{"'+KEYS[0]+'"')
+    for start in ([k] if k>=0 else [])+[i]:
+        try: return json.JSONDecoder().raw_decode(t[start:])[0]
+        except Exception: pass
+    return None
 rows=[json.loads(l) for l in open(a.data,encoding="utf-8")][:a.limit];ok=0;by=collections.defaultdict(lambda:[0,0])
 for r in rows:
-    p=subprocess.run([a.cli,"-m",a.gguf,"-p",prompt(r["text"],r["current"]),"--grammar-file","/tmp/settings.gbnf","-n","80","--temp","0","-no-cnv","--no-display-prompt","-c","1024"],capture_output=True,text=True,timeout=300)
-    try: out=json.loads(p.stdout.strip().splitlines()[-1] if p.stdout.strip() else "")
-    except Exception: print("unparsed; stderr tail:",p.stderr[-300:]);out=None
+    pr=prompt(r["text"],r["current"])
+    p=subprocess.run([a.cli,"-m",a.gguf,"-p",pr,"--grammar-file","/tmp/settings.gbnf","-n","80","--temp","0","-no-cnv","--no-display-prompt","-c","2048"],capture_output=True,text=True,timeout=300)
+    out=parse(p.stdout,pr)
+    if out is None: print("unparsed; exit",p.returncode,"stdout tail:",repr(p.stdout[-300:]),"stderr tail:",repr(p.stderr[-300:]))
     good=out==r["gold"];ok+=good;by[r["slice"]][0]+=good;by[r["slice"]][1]+=1
 print("exact match",ok,"/",len(rows),{k:f"{v[0]}/{v[1]}" for k,v in by.items()})
