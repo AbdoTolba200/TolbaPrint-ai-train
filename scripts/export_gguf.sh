@@ -32,8 +32,9 @@ PY
 grep -rqi "K2HorizonForCausalLM" "$W/llama.cpp/conversion" "$W/llama.cpp/convert_hf_to_gguf.py" || { echo "FAIL: llama.cpp $REF has no K2Horizon converter. Re-run with a newer ref (K2 Horizon support: ggml-org/llama.cpp#29535)." >&2; exit 3; }
 pip install -q gguf numpy sentencepiece
 python "$W/llama.cpp/convert_hf_to_gguf.py" "$W/merged" --outtype bf16 --outfile "$W/tolba-jais3-bf16.gguf" </dev/null
-cmake -S "$W/llama.cpp" -B "$W/build" -DCMAKE_BUILD_TYPE=Release -DLLAMA_CURL=OFF >/dev/null
-cmake --build "$W/build" --target llama-quantize llama-cli -j"$(nproc)"
+# No llama-cli: it pulls the server and web-UI assets, which download from the network (404 in smoke 4). Build only quantize + completion (used by verify_gguf.py).
+cmake -S "$W/llama.cpp" -B "$W/build" -DCMAKE_BUILD_TYPE=Release -DLLAMA_CURL=OFF -DLLAMA_BUILD_SERVER=OFF -DLLAMA_BUILD_UI=OFF -DLLAMA_USE_PREBUILT_UI=OFF -DLLAMA_BUILD_APP=OFF -DLLAMA_BUILD_TESTS=OFF -DLLAMA_BUILD_EXAMPLES=OFF >/dev/null
+cmake --build "$W/build" --target llama-quantize llama-completion -j"$(nproc)"
 "$W/build/bin/llama-quantize" "$W/tolba-jais3-bf16.gguf" "$W/tolba-jais3-Q4_K_M.gguf" Q4_K_M
 ls -l "$W"/*.gguf; sha256sum "$W/tolba-jais3-Q4_K_M.gguf"
-echo "Next: run scripts/verify_gguf.py on the Q4_K_M file (grammar-constrained, same as device) before replacing the app asset."
+echo "Next: run scripts/verify_gguf.py $W/build/bin/llama-completion on the Q4_K_M file (grammar-constrained, same as device) before replacing the app asset."

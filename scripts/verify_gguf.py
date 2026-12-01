@@ -1,6 +1,6 @@
-"""Grammar-constrained check of the quantized GGUF with llama-cli, same constraint idea as the device (closed enum JSON).
-usage: python scripts/verify_gguf.py out/export/build/bin/llama-cli out/export/tolba-jais3-Q4_K_M.gguf data/dev.jsonl --limit 100
-NOT RUN YET. Needs llama-cli flags of the pinned build; if a flag is rejected, the script prints llama-cli's stderr."""
+"""Grammar-constrained check of the quantized GGUF with llama-completion (llama-cli needs the web-UI build, not built), same constraint idea as the device (closed enum JSON).
+usage: python scripts/verify_gguf.py out/export/build/bin/llama-completion out/export/tolba-jais3-Q4_K_M.gguf data/dev.jsonl --limit 100
+NOT RUN YET. Needs llama-completion flags of the pinned build; if a flag is rejected, the script prints its stderr."""
 import sys,json,subprocess,collections,argparse
 sys.path.insert(0,__import__("os").path.dirname(__file__))
 from common import prompt,KEYS
