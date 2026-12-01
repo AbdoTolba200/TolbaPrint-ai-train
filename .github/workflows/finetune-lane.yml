@@ -1,0 +1,108 @@
+# EXPERIMENT LANE (side track, not the main chain). Same as finetune-cpu-chain plus: data file, prompt format, lr, rank, alpha, seed, run label. Manual run only.
+# Max 3 training lanes at once (Main/user decision, Dec 1). Defaults reproduce the running chain except data file/format are explicit.
+# Original header: Chained resumable CPU training. Manual run only.
+# First run: n=4000 (stratified over all 20 categories), then evaluate with eval-cpu.yml.
+# Only if that is not enough: stage 2 with skip=4000, n=4000, init_run_id=<first run id>.
+# Each link trains up to budget_min minutes, saves a checkpoint artifact and exits 0; the next link resumes.
+# Links run one at a time (max-parallel 1). A link whose checkpoint says done=true skips all work.
+# Job hard limit is 6 h, so budget_min must stay well below 360 (setup + upload take time).
+name: finetune-lane
+on:
+  workflow_dispatch:
+    inputs:
+      n: {description: "training rows from the stratified order (all 20 categories in proportion). 4000 = first run", default: "4000"}
+      skip: {description: "rows of the stratified order to skip first (stage 2: 4000)", default: "0"}
+      init_run_id: {description: "stage 2 only: run id of a finished chain run whose lora-final adapter is the start point (empty = fresh LoRA)", default: ""}
+      epochs: {description: "epochs", default: "1"}
+      bs: {description: "micro batch", default: "2"}
+      accum: {description: "grad accumulation (effective batch = bs*accum)", default: "8"}
+      budget_min: {description: "minutes of training per link", default: "320"}
+      train_file: {description: "training file (data/v4, v5 or v6 train.jsonl)", default: "data/v6/train.jsonl"}
+      caps: {description: "1 = add the caps: line to the prompt (capability-aware, needs a data/v6 file), 0 = no caps line", default: "1"}
+      format: {description: "prompt format: v2 (shipped contract) or compact (C3)", default: "v2"}
+      lr: {description: "learning rate", default: "2e-4"}
+      rank: {description: "LoRA r", default: "16"}
+      alpha_mult: {description: "lora_alpha = alpha_mult * r", default: "2"}
+      seed: {description: "seed", default: "0"}
+      label: {description: "free text run label (config id, e.g. C1)", default: "C1"}
+      resume_selftest: {description: "run a 4-step stop/resume self-test first (true/false)", default: "true"}
+permissions:
+  contents: read   # runs remote model code (pinned commit): read-only token, no secrets
+  actions: read    # only to download the lora-final artifact of a previous run in this repo (stage 2)
+jobs:
+  train:
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    strategy:
+      max-parallel: 1
+      fail-fast: false
+      matrix:
+        link: [1, 2, 3, 4, 5]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.11"}
+      - uses: actions/download-artifact@v4
+        if: matrix.link != 1
+        continue-on-error: true
+        with: {name: ckpt, path: out/ckpt}
+      - uses: actions/download-artifact@v4
+        if: inputs.init_run_id != ''
+        with: {name: lora-final, path: out/init, run-id: "${{ inputs.init_run_id }}", github-token: "${{ github.token }}"}
+      - name: CPU info and prompt contract
+        env: {TOLBA_FORMAT: "${{ inputs.format }}", TOLBA_CAPS: "${{ inputs.caps }}"}
+        run: |
+          lscpu | grep -E "Model name|^CPU\(s\)|Flags" | cut -c1-300
+          python scripts/test_prompt_contract.py
+          python scripts/test_compact_format.py
+          python scripts/test_caps.py
+      - name: Check whether training is already done
+        id: st
+        run: |
+          if [ -f out/ckpt/state.json ] && python -c "import json,sys;sys.exit(0 if json.load(open('out/ckpt/state.json'))['done'] else 1)"; then echo "done=true" >> "$GITHUB_OUTPUT"; else echo "done=false" >> "$GITHUB_OUTPUT"; fi
+      - if: steps.st.outputs.done == 'false'
+        run: pip install torch==2.14.1 --index-url https://download.pytorch.org/whl/cpu && pip install -r requirements.txt
+      - name: Leak check (training file vs every gate, held-out and dev file; fails closed)
+        if: steps.st.outputs.done == 'false'
+        run: |
+          for f in data/v6/heldout_caps.jsonl data/v5/heldout_me120.jsonl eval/data/gate_pack.jsonl eval/data/refusal_empty.jsonl data/v4/heldout300.jsonl data/v4/dev.jsonl data/eg_heldout_synth.jsonl; do
+            python eval/check_leak.py ${{ inputs.train_file }} $f --rules-dir eval/vendor || exit 1
+          done
+      - name: Stop/resume self-test (link 1 only)
+        if: steps.st.outputs.done == 'false' && matrix.link == 1 && inputs.resume_selftest == 'true'
+        env: {TOLBA_FORMAT: "${{ inputs.format }}", TOLBA_CAPS: "${{ inputs.caps }}"}
+        run: |
+          python scripts/train_lora.py --data ${{ inputs.train_file }} --out out/rt --ckpt out/rt_ckpt --n 16 --bs 1 --accum 2 --max-steps 4 --time-budget-min 0.01
+          grep -q '"done": false' out/rt_ckpt/state.json
+          python scripts/train_lora.py --data ${{ inputs.train_file }} --out out/rt --ckpt out/rt_ckpt --n 16 --bs 1 --accum 2 --max-steps 4
+          grep -q '"done": true' out/rt_ckpt/state.json
+          rm -rf out/rt out/rt_ckpt
+      - name: Train (resumes if a checkpoint exists; checkpoint every 5 steps = 1 stage; adapter snapshot every 10 stages)
+        if: steps.st.outputs.done == 'false'
+        env: {TOLBA_FORMAT: "${{ inputs.format }}", TOLBA_CAPS: "${{ inputs.caps }}"}
+        run: |
+          INIT=""; if [ -n "${{ inputs.init_run_id }}" ]; then INIT="--init-lora out/init"; fi
+          mkdir -p out/snap
+          python scripts/train_lora.py --data ${{ inputs.train_file }} --out out/lora --ckpt out/ckpt --lr ${{ inputs.lr }} --r ${{ inputs.rank }} --alpha-mult ${{ inputs.alpha_mult }} --seed ${{ inputs.seed }} --stratify category --skip ${{ inputs.skip }} $INIT --n ${{ inputs.n }} --epochs ${{ inputs.epochs }} --bs ${{ inputs.bs }} --accum ${{ inputs.accum }} --time-budget-min ${{ inputs.budget_min }} --save-every 5 &
+          PID=$!
+          # Snapshot watcher (workflow only, no training-code change): train_lora writes state.json AFTER the adapter and optimizer files of a checkpoint,
+          # so when state.json shows step S the adapter on disk is the step-S adapter. Copy it whenever S is a multiple of 50 steps (= 10 stages of 5 steps).
+          LAST=-1
+          while kill -0 $PID 2>/dev/null; do
+            S=$(python -c "import json;print(json.load(open('out/ckpt/state.json'))['step'])" 2>/dev/null || echo -1)
+            if [ "$S" -gt 0 ] && [ $((S % 50)) -eq 0 ] && [ "$S" != "$LAST" ]; then
+              mkdir -p out/snap/stage_$((S / 5)) && cp out/ckpt/adapter_model.safetensors out/ckpt/adapter_config.json out/snap/stage_$((S / 5))/ && echo "snapshot: stage $((S / 5)) (step $S)"
+              LAST=$S
+            fi
+            sleep 10
+          done
+          wait $PID
+      - uses: actions/upload-artifact@v4
+        if: always() && steps.st.outputs.done == 'false'
+        with: {name: ckpt, path: out/ckpt, overwrite: true, if-no-files-found: ignore}
+      - uses: actions/upload-artifact@v4
+        if: steps.st.outputs.done == 'false' && hashFiles('out/lora/adapter_model.safetensors') != ''
+        with: {name: lora-final, path: out/lora, overwrite: true}
+      - uses: actions/upload-artifact@v4
+        if: always() && steps.st.outputs.done == 'false'
+        with: {name: "snapshots-link${{ matrix.link }}", path: out/snap, overwrite: true, if-no-files-found: ignore}

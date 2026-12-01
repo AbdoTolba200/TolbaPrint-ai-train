@@ -9,14 +9,15 @@ ap.add_argument("--model",default="inception42/Jais-3-0.9B");ap.add_argument("--
 ap.add_argument("--n",type=int,default=800);ap.add_argument("--epochs",type=float,default=1);ap.add_argument("--max-steps",type=int,default=0)
 ap.add_argument("--bs",type=int,default=4);ap.add_argument("--lr",type=float,default=2e-4);ap.add_argument("--r",type=int,default=16)
 ap.add_argument("--revision",default="f60226d182719d74a6262d096f22d0ca277be7dd");ap.add_argument("--accum",type=int,default=1,help="gradient accumulation micro-batches per optimizer step");ap.add_argument("--ckpt",default="",help="checkpoint dir; enables resume and periodic saves");ap.add_argument("--time-budget-min",type=float,default=0,help="stop cleanly after this many minutes (checkpoint saved), exit 0");ap.add_argument("--save-every",type=int,default=25,help="optimizer steps between checkpoints");ap.add_argument("--stratify",default="",help="field to stratify by (e.g. category): every prefix of the row order has the same category mix");ap.add_argument("--skip",type=int,default=0,help="skip this many rows of the (stratified) order before taking --n, for a second stage on fresh rows");ap.add_argument("--init-lora",default="",help="start from this adapter dir (stage 2); ignored when resuming a checkpoint");ap.add_argument("--smoke",action="store_true",help="16 examples, 2 steps, bs1: proves the pipeline end to end and prints seconds/step");ap.add_argument("--dtype",default="float32",choices=["float32","bfloat16"])
-a=ap.parse_args();random.seed(0);torch.manual_seed(0)
+ap.add_argument("--alpha-mult",type=float,default=2.0,help="lora_alpha = alpha_mult * r (default 2 = unchanged)");ap.add_argument("--seed",type=int,default=0,help="data order and init seed (default 0 = unchanged)");ap.add_argument("--dropout",type=float,default=0.05)
+a=ap.parse_args();random.seed(a.seed);torch.manual_seed(a.seed)
 if a.smoke: a.n,a.max_steps,a.bs=16,2,1
 import os,preflight
 tok=preflight.check(a.model,a.revision,need_gb=(4 if a.dtype=="float32" else 3))
 if not os.path.exists(a.data): preflight.fail(f"data file {a.data} not found (run scripts/gen_data.py)")
 # trust_remote_code runs the model repo's modeling_k2_horizon.py; revision is pinned to the audited commit
 m=AutoModelForCausalLM.from_pretrained(a.model,revision=(None if os.path.isdir(a.model) else a.revision),trust_remote_code=True,dtype=getattr(torch,a.dtype))
-m=get_peft_model(m,LoraConfig(r=a.r,lora_alpha=2*a.r,lora_dropout=0.05,target_modules="all-linear",task_type="CAUSAL_LM"))
+m=get_peft_model(m,LoraConfig(r=a.r,lora_alpha=a.alpha_mult*a.r,lora_dropout=a.dropout,target_modules="all-linear",task_type="CAUSAL_LM"))
 m.print_trainable_parameters()
 rows=[json.loads(l) for l in open(a.data,encoding="utf-8")];random.shuffle(rows)
 if a.stratify:   # each row gets key (rank within its group + jitter)/group size; sorting by it interleaves groups proportionally, so any prefix is stratified
@@ -26,7 +27,7 @@ if a.stratify:   # each row gets key (rank within its group + jitter)/group size
 rows=rows[a.skip:a.skip+a.n]
 if a.stratify: print("selected",len(rows),"rows; categories:",dict(collections.Counter(r[a.stratify] for r in rows)))
 def enc(r):
-    p=tok(prompt(r["text"],r["current"]),add_special_tokens=False)["input_ids"]
+    p=tok(prompt(r["text"],r["current"],r.get("caps_line","full")),add_special_tokens=False)["input_ids"]
     t=tok(answer(r["gold"])+IM_END,add_special_tokens=False)["input_ids"]
     bos=[tok.bos_token_id] if tok.bos_token_id is not None else []   # native layer prepends BOS on device too
     ids=bos+p+t; lab=[-100]*(len(bos)+len(p))+t; return ids,lab
@@ -35,7 +36,7 @@ steps=int(len(data)/(a.bs*a.accum)*a.epochs); steps=min(steps,a.max_steps) if a.
 opt=torch.optim.AdamW([p for p in m.parameters() if p.requires_grad],lr=a.lr,weight_decay=0.0)
 sch=get_cosine_schedule_with_warmup(opt,max(1,steps//20),steps)
 m.train();t0=time.time();i=0
-start=0;prev_s=0.0;loss=torch.tensor(0.0);sig=dict(skip=a.skip,stratify=a.stratify,init=bool(a.init_lora),n=len(data),bs=a.bs,accum=a.accum,lr=a.lr,r=a.r,steps=steps,dtype=a.dtype)
+start=0;prev_s=0.0;loss=torch.tensor(0.0);sig=dict(skip=a.skip,stratify=a.stratify,init=bool(a.init_lora),n=len(data),bs=a.bs,accum=a.accum,lr=a.lr,r=a.r,steps=steps,dtype=a.dtype,**({} if (a.alpha_mult,a.seed,a.dropout)==(2.0,0,0.05) else dict(alpha_mult=a.alpha_mult,seed=a.seed,dropout=a.dropout)),**({} if os.environ.get("TOLBA_FORMAT","v2")=="v2" else dict(fmt=os.environ["TOLBA_FORMAT"])),**({"caps":1} if os.environ.get("TOLBA_CAPS")=="1" else {}))
 def save_ckpt(step,done):
     os.makedirs(a.ckpt,exist_ok=True);m.save_pretrained(a.ckpt)
     torch.save(dict(opt=opt.state_dict(),sch=sch.state_dict()),a.ckpt+"/optim.pt.tmp");os.replace(a.ckpt+"/optim.pt.tmp",a.ckpt+"/optim.pt")

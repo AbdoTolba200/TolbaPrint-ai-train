@@ -1,0 +1,22 @@
+{
+ "train": 7999,
+ "lang": {
+  "EG": 4799,
+  "MSA": 1600,
+  "EN": 1600
+ },
+ "dialect": {
+  "cairo": 1476,
+  "msa": 1600,
+  "alex": 1528,
+  "en": 1600,
+  "saidi": 1419,
+  "arabizi": 376
+ },
+ "heldout_me120": 120,
+ "heldout_lang": {
+  "MSA": 60,
+  "EN": 60
+ },
+ "unique_train_texts": 7578
+}

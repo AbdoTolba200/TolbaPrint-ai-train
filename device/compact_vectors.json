@@ -1,0 +1,67 @@
+[
+ {
+  "text": "ممكن تطبعلي الملف اللي بعتّهولي خليها ملونة كده، خمس نسخ يا بيه",
+  "current": {
+   "paperSize": "A4",
+   "colorMode": "MONO",
+   "duplexMode": "DUPLEX_LONG",
+   "quality": "NORMAL",
+   "paperSource": "AUTO",
+   "copies": 2
+  },
+  "prompt": "<|ifm|im_start|>system\nSet printer options. Reply with one line.<|ifm|im_end|><|ifm|im_start|>user\ncurrent: A4|MONO|DUPLEX_LONG|NORMAL|AUTO|2\nrequest: ممكن تطبعلي الملف اللي بعتّهولي خليها ملونة كده، خمس نسخ يا بيه<|ifm|im_end|><|ifm|im_start|>assistant\n<ifm|think_faster>\n</ifm|think_faster>",
+  "answer": "A4|COLOR|DUPLEX_LONG|NORMAL|AUTO|5"
+ },
+ {
+  "text": "من فضلك الفاتورة دي أحسن جودة وعشر نسخ",
+  "current": {
+   "paperSize": "A5",
+   "colorMode": "AUTO",
+   "duplexMode": "SIMPLEX",
+   "quality": "NORMAL",
+   "paperSource": "TRAY1",
+   "copies": 5
+  },
+  "prompt": "<|ifm|im_start|>system\nSet printer options. Reply with one line.<|ifm|im_end|><|ifm|im_start|>user\ncurrent: A5|AUTO|SIMPLEX|NORMAL|TRAY1|5\nrequest: من فضلك الفاتورة دي أحسن جودة وعشر نسخ<|ifm|im_end|><|ifm|im_start|>assistant\n<ifm|think_faster>\n</ifm|think_faster>",
+  "answer": "A5|AUTO|SIMPLEX|HIGH|TRAY1|10"
+ },
+ {
+  "text": "على السريع عاوز أطبع الفاتورة دي مش مسودة، بالألوان الكاملة",
+  "current": {
+   "paperSize": "A4",
+   "colorMode": "MONO",
+   "duplexMode": "DUPLEX_LONG",
+   "quality": "HIGH",
+   "paperSource": "AUTO",
+   "copies": 3
+  },
+  "prompt": "<|ifm|im_start|>system\nSet printer options. Reply with one line.<|ifm|im_end|><|ifm|im_start|>user\ncurrent: A4|MONO|DUPLEX_LONG|HIGH|AUTO|3\nrequest: على السريع عاوز أطبع الفاتورة دي مش مسودة، بالألوان الكاملة<|ifm|im_end|><|ifm|im_start|>assistant\n<ifm|think_faster>\n</ifm|think_faster>",
+  "answer": "A4|COLOR|DUPLEX_LONG|NORMAL|AUTO|3"
+ },
+ {
+  "text": "الورقة دي يا عم",
+  "current": {
+   "paperSize": "A4",
+   "colorMode": "AUTO",
+   "duplexMode": "DUPLEX_SHORT",
+   "quality": "DRAFT",
+   "paperSource": "TRAY2",
+   "copies": 3
+  },
+  "prompt": "<|ifm|im_start|>system\nSet printer options. Reply with one line.<|ifm|im_end|><|ifm|im_start|>user\ncurrent: A4|AUTO|DUPLEX_SHORT|DRAFT|TRAY2|3\nrequest: الورقة دي يا عم<|ifm|im_end|><|ifm|im_start|>assistant\n<ifm|think_faster>\n</ifm|think_faster>",
+  "answer": "A4|AUTO|DUPLEX_SHORT|DRAFT|TRAY2|3"
+ },
+ {
+  "text": "3ayez atba3 el malaf da mesh molawan",
+  "current": {
+   "paperSize": "LEGAL",
+   "colorMode": "AUTO",
+   "duplexMode": "DUPLEX_LONG",
+   "quality": "DRAFT",
+   "paperSource": "TRAY1",
+   "copies": 1
+  },
+  "prompt": "<|ifm|im_start|>system\nSet printer options. Reply with one line.<|ifm|im_end|><|ifm|im_start|>user\ncurrent: LEGAL|AUTO|DUPLEX_LONG|DRAFT|TRAY1|1\nrequest: 3ayez atba3 el malaf da mesh molawan<|ifm|im_end|><|ifm|im_start|>assistant\n<ifm|think_faster>\n</ifm|think_faster>",
+  "answer": "LEGAL|MONO|DUPLEX_LONG|DRAFT|TRAY1|1"
+ }
+]

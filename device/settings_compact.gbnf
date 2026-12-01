@@ -1,0 +1,4 @@
+# T2 settings grammar for the compact format (experiment C3, NOT merged, NOT compiled/run on device).
+# One line: paperSize|colorMode|duplexMode|quality|paperSource|copies
+root ::= ("A4" | "A5" | "LETTER" | "LEGAL") "|" ("COLOR" | "MONO" | "AUTO") "|" ("SIMPLEX" | "DUPLEX_LONG" | "DUPLEX_SHORT") "|" ("DRAFT" | "NORMAL" | "HIGH") "|" ("AUTO" | "TRAY1" | "TRAY2") "|" num
+num ::= [1-9] [0-9]?

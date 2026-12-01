@@ -1,0 +1,36 @@
+{
+ "train": 7999,
+ "train_caps_cases": {
+  "none": 5759,
+  "duplex": 420,
+  "color": 420,
+  "irrelevant": 650,
+  "size": 300,
+  "source": 150,
+  "quality": 150,
+  "color+duplex": 90,
+  "color+size": 60
+ },
+ "train_lang": {
+  "EN": 1600,
+  "EG": 4799,
+  "MSA": 1600
+ },
+ "eval_total": 395,
+ "eval_caps_cases": {
+  "color": 70,
+  "duplex": 70,
+  "size": 60,
+  "source": 40,
+  "quality": 40,
+  "color+duplex": 9,
+  "color+size": 6,
+  "irrelevant": 40,
+  "control": 60
+ },
+ "eval_lang": {
+  "EG": 284,
+  "EN": 50,
+  "MSA": 61
+ }
+}

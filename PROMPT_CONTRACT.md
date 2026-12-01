@@ -15,3 +15,6 @@ Golden example: scripts/prompt_golden.json. Test: `python scripts/test_prompt_co
 - Output the model was trained to produce, directly after `</ifm|think_faster>`: compact JSON, fixed key order, no spaces, then `<|ifm|im_end|>`, e.g. `{"paperSize":"A4","colorMode":"MONO","duplexMode":"DUPLEX_LONG","quality":"NORMAL","paperSource":"AUTO","copies":2}`. Grammar-forced decoding on device stays as is (copies 1..99).
 - Token count (pinned tokenizer, data/v4 train, 1500 rows): ~119 per training row vs 178 before (-33%): fixed template 29, current line ~33.5, request ~13.5, answer ~43.
 - Changing anything above requires retraining. The model and this string are one unit.
+
+## Addendum (side track, NOT the shipped contract): capability line
+Experiment configs with TOLBA_CAPS=1 insert `caps: <line>` between `current:` and `request:` (see docs/CAPABILITY_NARROWING.md, scripts/caps.py `line()`). The shipped contract (golden bytes, test_prompt_contract.py) is unchanged and is still what runs without TOLBA_CAPS. Adopting it needs retraining, a new golden file and the same line on device.
